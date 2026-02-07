@@ -1,0 +1,127 @@
+<!DOCTYPE html><html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sistem Administrasi IPL RT</title><script src="https://cdn.jsdelivr.net/npm/chart.js"></script><script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script><script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script><style>
+body{font-family:Arial;margin:0;background:#f4f6f8}
+nav{background:#1976d2;color:#fff;padding:10px;display:flex;gap:6px;flex-wrap:wrap}
+nav button{border:none;padding:8px 12px;border-radius:6px}
+section{display:none;padding:15px}
+section.active{display:block}
+input,select,textarea,button{width:100%;padding:6px;margin-top:5px}
+table{width:100%;border-collapse:collapse;margin-top:10px;font-size:12px}
+th,td{border:1px solid #ccc;padding:6px}
+canvas{margin-top:15px}
+</style></head>
+<body><!-- LOGIN --><section id="login" class="active">
+<h3>Login Sistem IPL RT</h3>
+<input id="user" placeholder="Username">
+<input id="pass" type="password" placeholder="Password">
+<button onclick="login()">Login</button>
+</section><nav style="display:none" id="menu">
+<button onclick="show('dashboard')">Dashboard</button>
+<button onclick="show('warga')">Data Warga</button>
+<button onclick="show('ipl')">Pembayaran IPL</button>
+<button onclick="show('kas')">Kas</button>
+<button onclick="show('cek')">Cek IPL</button>
+<button onclick="waReminder()">WA Reminder</button>
+<button onclick="logout()" style="background:#e53935;color:white">Logout</button>
+</nav><section id="dashboard">
+<h3>Dashboard IPL</h3>
+<canvas id="barChart"></canvas>
+<canvas id="pieChart"></canvas>
+<br>
+<button onclick="laporanBulanan()">Laporan Bulanan (PDF)</button>
+<button onclick="laporanTahunan()">Laporan Tahunan (PDF)</button>
+</section><section id="warga">
+<h3>Data Warga</h3>
+<input id="wNama" placeholder="Nama">
+<input id="wAlamat" placeholder="Alamat">
+<input id="wWa" placeholder="WhatsApp (08xxxx)">
+<button onclick="simpanWarga()">Simpan</button>
+<table id="tblWarga"></table>
+</section><section id="ipl">
+<h3>Pembayaran IPL</h3>
+<select id="iplNama"></select>
+<input id="iplBulan" placeholder="Bulan (contoh: Jan 2026)">
+<input value="60000" readonly>
+<select id="iplStatus"><option>Lunas</option><option>Belum Bayar</option></select>
+<input id="iplKet" placeholder="Keterangan">
+<button onclick="simpanIPL()">Simpan</button>
+<button onclick="cetakPDF()">Cetak Kwitansi</button>
+<table id="tblIPL"></table>
+</section><section id="kas">
+<h3>Kas RT</h3>
+<select id="kasJenis"><option>Pemasukan</option><option>Pengeluaran</option></select>
+<select id="kasKat"><option>Lampu</option><option>CCTV</option><option>Gardu C8</option><option>Gardu C10</option><option>Gardu C14</option><option>Pos Security</option></select>
+<input id="kasNom" placeholder="Nominal">
+<input id="kasKet" placeholder="Keterangan">
+<button onclick="simpanKas()">Simpan</button>
+<table id="tblKas"></table>
+</section><section id="cek">
+<h3>Cek Pembayaran IPL</h3>
+<input id="filterBulan" placeholder="Filter Bulan">
+<button onclick="filterIPL()">Cari</button>
+<button onclick="exportExcel()">Export Excel</button>
+<table id="tblCek"></table>
+</section><script>
+// ===================== KONFIGURASI DATABASE (SheetDB) =====================
+const API_WARGA = 'PASTE_API_WARGA';
+const API_IPL   = 'PASTE_API_IPL';
+const API_KAS   = 'PASTE_API_KAS';
+
+// ===================== USER & HAK AKSES =====================
+const USERS=[
+ {user:'admin',pass:'12345',role:'admin'},
+ {user:'bendahara',pass:'12345',role:'bendahara'},
+ {user:'ketuart',pass:'12345',role:'ketua'}
+];
+
+function login(){
+ let u=USERS.find(x=>x.user===user.value && x.pass===pass.value);
+ if(!u) return alert('Login gagal');
+ sessionStorage.setItem('role',u.role);
+ document.getElementById('login').style.display='none';
+ menu.style.display='flex';
+ show('dashboard');
+ loadAll();
+ setRole(u.role);
+}
+function logout(){sessionStorage.clear();location.reload();}
+function setRole(r){
+ if(r==='ketua'){ipl.style.display='none';kas.style.display='none';warga.style.display='none';}
+ if(r==='bendahara'){warga.style.display='none';}
+}
+function show(id){document.querySelectorAll('section').forEach(s=>s.classList.remove('active'));document.getElementById(id).classList.add('active');}
+
+// ===================== DATA WARGA =====================
+async function loadWarga(){let r=await fetch(API_WARGA);let d=await r.json();tblWarga.innerHTML='<tr><th>Nama</th><th>Alamat</th><th>WA</th></tr>'+d.map(x=>`<tr><td>${x.nama}</td><td>${x.alamat}</td><td>${x.wa}</td></tr>`).join('');iplNama.innerHTML=d.map(x=>`<option>${x.nama}</option>`).join('');}
+async function simpanWarga(){await fetch(API_WARGA,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({data:{nama:wNama.value,alamat:wAlamat.value,wa:wWa.value}})});loadWarga();}
+
+// ===================== IPL =====================
+async function loadIPL(){let r=await fetch(API_IPL);let d=await r.json();tblIPL.innerHTML='<tr><th>Nama</th><th>Bulan</th><th>Status</th><th>Ket</th></tr>'+d.map(x=>`<tr><td>${x.nama}</td><td>${x.bulan}</td><td>${x.status}</td><td>${x.ket}</td></tr>`).join('');}
+async function simpanIPL(){await fetch(API_IPL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({data:{nama:iplNama.value,bulan:iplBulan.value,status:iplStatus.value,ket:iplKet.value}})});loadIPL();loadGrafik();}
+function filterIPL(){fetch(API_IPL).then(r=>r.json()).then(d=>{tblCek.innerHTML='<tr><th>Nama</th><th>Bulan</th><th>Status</th></tr>'+d.filter(x=>x.bulan.includes(filterBulan.value)).map(x=>`<tr><td>${x.nama}</td><td>${x.bulan}</td><td>${x.status}</td></tr>`).join('');});}
+
+// ===================== KAS =====================
+async function loadKas(){let r=await fetch(API_KAS);let d=await r.json();tblKas.innerHTML='<tr><th>Jenis</th><th>Kategori</th><th>Nominal</th><th>Ket</th></tr>'+d.map(x=>`<tr><td>${x.jenis}</td><td>${x.kat}</td><td>${x.nom}</td><td>${x.ket}</td></tr>`).join('');}
+async function simpanKas(){await fetch(API_KAS,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({data:{jenis:kasJenis.value,kat:kasKat.value,nom:kasNom.value,ket:kasKet.value}})});loadKas();loadGrafik();}
+
+// ===================== GRAFIK =====================
+async function loadGrafik(){let d=await (await fetch(API_IPL)).json();let b={};d.filter(x=>x.status==='Lunas').forEach(x=>b[x.bulan]=(b[x.bulan]||0)+60000);new Chart(barChart,{type:'bar',data:{labels:Object.keys(b),datasets:[{label:'Pemasukan IPL',data:Object.values(b)}]}});let k=await (await fetch(API_KAS)).json();let m=0,o=0;k.forEach(x=>x.jenis==='Pemasukan'?m+=+x.nom:o+=+x.nom);new Chart(pieChart,{type:'pie',data:{labels:['Masuk','Keluar'],datasets:[{data:[m,o]}]}});}
+
+// ===================== PDF & KWITANSI =====================
+function generateNo(){let n=localStorage.getItem('no_kw')||1;localStorage.setItem('no_kw',++n);return String(n-1).padStart(3,'0')+'/RT/2026';}
+function cetakPDF(){const{jsPDF}=window.jspdf;let pdf=new jsPDF();let no=generateNo();pdf.text('PEMERINTAH KOTA ________',105,10,{align:'center'});pdf.text('RT 04 / RW ___',105,18,{align:'center'});pdf.text('Alamat: __________________',105,26,{align:'center'});pdf.line(10,30,200,30);pdf.text('KWITANSI PEMBAYARAN IPL',105,40,{align:'center'});pdf.text('No: '+no,10,50);pdf.text('Nama: '+iplNama.value,10,60);pdf.text('Bulan: '+iplBulan.value,10,68);pdf.text('Jumlah: Rp 60.000',10,76);pdf.text('Ket: '+iplKet.value,10,84);pdf.text('Bendahara RT',140,120);pdf.text('_____________',140,130);pdf.save('kwitansi_'+no+'.pdf');}
+
+// ===================== LAPORAN =====================
+function laporanBulanan(){fetch(API_IPL).then(r=>r.json()).then(d=>{const{jsPDF}=window.jspdf;let pdf=new jsPDF();pdf.text('Laporan Bulanan IPL',10,10);d.forEach((x,i)=>pdf.text(`${i+1}. ${x.nama} - ${x.bulan} - ${x.status}`,10,20+i*7));pdf.save('laporan_bulanan.pdf');});}
+function laporanTahunan(){fetch(API_IPL).then(r=>r.json()).then(d=>{const{jsPDF}=window.jspdf;let t=d.filter(x=>x.status==='Lunas').length*60000;let pdf=new jsPDF();pdf.text('Laporan Tahunan IPL',10,10);pdf.text('Total Pemasukan: Rp '+t,10,20);pdf.save('laporan_tahunan.pdf');});}
+
+// ===================== WA REMINDER =====================
+function waReminder(){fetch(API_IPL).then(r=>r.json()).then(d=>{fetch(API_WARGA).then(w=>w.json()).then(wg=>{d.filter(x=>x.status==='Belum Bayar').forEach(x=>{let ww=wg.find(z=>z.nama===x.nama);if(ww){window.open(`https://wa.me/62${ww.wa.replace(/^0/,'')}?text=Yth%20${x.nama},%20pembayaran%20IPL%20bulan%20${x.bulan}%20Rp60.000%20belum%20kami%20terima.`,`_blank`);}});});});}
+
+function exportExcel(){fetch(API_IPL).then(r=>r.json()).then(d=>{let ws=XLSX.utils.json_to_sheet(d);let wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'IPL');XLSX.writeFile(wb,'IPL.xlsx');});}
+function loadAll(){loadWarga();loadIPL();loadKas();loadGrafik();}
+</script></body>
+</html>
